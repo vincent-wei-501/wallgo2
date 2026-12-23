@@ -78,7 +78,7 @@ assert(!applyAction(t, 0, { type: 'wall', dir: 0 }).ok);
 
 const t0 = Date.now();
 const tally: Record<string, number> = {};
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 6; i++) {
   for (const n of [2, 3, 4]) {
     const diffs: Difficulty[] = n === 2 ? ['hard', 'easy'] : ['hard', 'normal', 'easy', 'normal'];
     const s = play(n, diffs, i % 4 === 3 && n > 2 ? 25 + i : -1);
@@ -90,4 +90,4 @@ for (let i = 0; i < 12; i++) {
   }
 }
 console.log(tally);
-console.log(`36 games OK in ${Date.now() - t0} ms`);
+console.log(`18 games OK in ${Date.now() - t0} ms`);

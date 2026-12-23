@@ -123,8 +123,9 @@ export default function OnlineRoom({ onExit, inviteCode = '' }: { onExit: () => 
         onAction={net.act}
         history={seen.current}
         onExit={leave}
-        onRestart={isHost && alive.length >= 2 ? net.start : undefined}
-        restartLabel={`再來一局（${alive.length} 人）`}
+        onRestart={isHost ? net.backToLobby : undefined}
+        restartLabel="回到等候室"
+        resultNote={isHost ? '回到等候室可以換顏色、調整人數，再開下一局。' : '等房主帶大家回到等候室。'}
         notice={
           <>
             {!net.connected && <div className="notice warn">與伺服器的連線中斷，正在重新連線</div>}

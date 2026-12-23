@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { isMuted, setMuted, sfx } from './sound';
 import { Action, GameState, canBreak, computeInfluence, getPiece } from '../../shared/game';
 import { Board } from './Board';
 import { COLORS, vars } from './theme';
@@ -25,9 +26,15 @@ interface Props {
   onUndo?: () => void;
   /** 這一局經過的所有局面，用於結束後回放 */
   history?: GameState[];
+  /** 結果視窗裡的補充說明 */
+  resultNote?: string;
 }
 
-export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction, onExit, onRestart, restartLabel = '再來一局', notice, footer, onUndo, history }: Props) {
+export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction, onExit, onRestart, restartLabel = '再來一局', notice, footer, onUndo, history, resultNote }: Props) {
+  const [mute, setMute] = useState(isMuted);
+  /** 終局數地進度：已數的格數；null 表示沒有在數 */
+  const [tally, setTally] = useState<number | null>(null);
+  const prevLive = useRef(liveState);
   const [replay, setReplay] = useState<number | null>(null);
   const inReplay = replay !== null && !!history && !!history[replay];
   const state = inReplay ? history![replay!] : liveState;
@@ -42,6 +49,54 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
     setReplay(null);
   }, [liveState.phase]);
 
+  // 音效與終局數地：只對「新發生的一步」反應
+  useEffect(() => {
+    const prev = prevLive.current;
+    prevLive.current = liveState;
+    if (prev === liveState || liveState.seq <= prev.seq) {
+      if (liveState.phase !== 'over') setTally(null);
+      return;
+    }
+    const l = liveState.last;
+    if (l?.type === 'place') sfx.place();
+    else if (l?.type === 'move') l.broke ? sfx.breakWall() : sfx.move();
+    else if (l?.type === 'undo') sfx.undo();
+    else if (l?.type === 'wall') {
+      sfx.wall();
+      const sum = (g: GameState) => computeInfluence(g).secured.reduce((a, b) => a + b, 0);
+      if (liveState.phase !== 'over' && sum(liveState) > sum(prev)) setTimeout(() => sfx.claim(), 180);
+    }
+    if (liveState.phase === 'over' && prev.phase !== 'over') setTally(0);
+  }, [liveState]);
+
+  // 數地順序：一位玩家數完再換下一位
+  const tallyOrder = useMemo(() => {
+    const out: { cell: number; owner: number }[] = [];
+    if (liveState.phase !== 'over') return out;
+    const owners = computeInfluence(liveState).cellOwner;
+    for (let p = 0; p < liveState.numPlayers; p++) owners.forEach((o, c) => o === p && out.push({ cell: c, owner: p }));
+    return out;
+  }, [liveState]);
+  useEffect(() => {
+    if (tally === null) return;
+    if (tally >= tallyOrder.length) {
+      const t = setTimeout(() => {
+        sfx.finish();
+        setTally(null);
+      }, 650);
+      return () => clearTimeout(t);
+    }
+    const newPlayer = tally > 0 && tallyOrder[tally].owner !== tallyOrder[tally - 1].owner;
+    const t = setTimeout(() => {
+      sfx.tick(tally);
+      setTally(tally + 1);
+    }, tally === 0 ? 700 : newPlayer ? 420 : 70);
+    return () => clearTimeout(t);
+  }, [tally, tallyOrder]);
+  const tallying = tally !== null && !inReplay;
+  const counted = useMemo(() => (tallying ? new Set(tallyOrder.slice(0, tally!).map((c) => c.cell)) : null), [tallying, tally, tallyOrder]);
+  const tallyScore = (i: number) => tallyOrder.slice(0, tally ?? 0).filter((c) => c.owner === i).length;
+
   const cur = seats[state.current];
   const over = liveState.phase === 'over' && !inReplay;
   let status = '';
@@ -49,7 +104,8 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
   if (inReplay) {
     status = '回放';
     hint = `第 ${replay! + 1} / ${history!.length} 步`;
-  } else if (over) status = '對局結束';
+  } else if (tallying) status = '計算領地';
+  else if (over) status = '對局結束';
   else if (state.phase === 'placement') {
     const kind = state.placement[state.placementIdx]?.kind === 'round' ? '圓棋' : '方棋';
     status = `${cur.name}放置${kind}`;
@@ -85,16 +141,35 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
           <strong>{status}</strong>
           {hint && <span>{hint}</span>}
         </div>
-        <button type="button" className="ghost" onClick={() => setRules(true)}>
-          規則
-        </button>
+        <div className="bar-end">
+          <button
+            type="button"
+            className={`ghost icon${mute ? ' off' : ''}`}
+            aria-pressed={!mute}
+            aria-label={mute ? '開啟音效' : '關閉音效'}
+            onClick={() => {
+              setMuted(!mute);
+              setMute(!mute);
+            }}
+          >
+            ♪
+          </button>
+          <button type="button" className="ghost" onClick={() => setRules(true)}>
+            規則
+          </button>
+        </div>
       </header>
 
       {notice}
 
       <main className="table">
         <div className="board-wrap">
-          <Board state={state} canAct={canAct} onAction={onAction} breakMode={breakMode} />
+          <Board state={state} canAct={canAct} onAction={onAction} breakMode={breakMode} counted={counted} />
+          {tallying && (
+            <button type="button" className="break-btn quiet" onClick={() => setTally(null)}>
+              跳過
+            </button>
+          )}
           {inReplay && (
             <div className="replay">
               <button type="button" className="ghost" onClick={() => stepTo(0)} aria-label="回到開頭">⏮</button>
@@ -104,7 +179,7 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
               <button type="button" className="primary" onClick={() => setReplay(null)}>結束回放</button>
             </div>
           )}
-          {!inReplay && onUndo && !over && (
+          {!inReplay && onUndo && !over && !tallying && (
             <button type="button" className="break-btn quiet" onClick={onUndo}>
               悔棋
             </button>
@@ -137,10 +212,10 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
                   {gone ? <em>已離開</em> : s.tag && <em className={s.offline ? 'off' : ''}>{s.tag}</em>}
                 </div>
                 <div className="score">
-                  <b>{info.secured[i]}</b>
+                  <b>{tallying ? tallyScore(i) : info.secured[i]}</b>
                   <span>
                     格領地
-                    {!over && !gone && info.potential[i] > 0 && <small>預估再 +{info.potential[i]}</small>}
+                    {!over && !gone && Math.round(info.potential[i]) > 0 && <small>預估再 +{Math.round(info.potential[i])}</small>}
                   </span>
                 </div>
                 {state.numPlayers >= 3 && !gone && (
@@ -156,7 +231,7 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
         </aside>
       </main>
 
-      {over && state.result && !hideResult && (
+      {over && state.result && !hideResult && !tallying && (
         <div className="veil" role="dialog" aria-modal="true">
           <div className="sheet result">
             <h2>{winners.length === 1 ? `${seats[winners[0]].name}獲勝` : winners.length > 1 ? '平局' : '對局結束'}</h2>
@@ -176,6 +251,7 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
                 </li>
               ))}
             </ol>
+            {resultNote && <p className="muted center">{resultNote}</p>}
             <div className="row">
               <button type="button" className="ghost" onClick={() => setHideResult(true)}>
                 看棋盤
@@ -199,7 +275,7 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
           </div>
         </div>
       )}
-      {over && hideResult && (
+      {over && hideResult && !tallying && (
         <button type="button" className="primary float" onClick={() => setHideResult(false)}>
           看結果
         </button>

@@ -350,6 +350,24 @@ export function useRoom() {
     }
   }, [raw?.game?.rev]);
 
+  /** 對局結束後回到等候室：可以換顏色、換人數、讓新朋友加入，再開下一局 */
+  const backToLobby = useCallback(async () => {
+    const r = roomLive.current;
+    if (!r) return;
+    const updates: Record<string, unknown> = { 'meta/status': 'lobby' };
+    r.members.filter((m) => !m.left).forEach((m, i) => (updates[`members/${m.uid}/seat`] = i));
+    for (const m of r.members.filter((x) => x.left)) {
+      updates[`members/${m.uid}`] = null;
+      updates[`presence/${m.uid}`] = null;
+    }
+    try {
+      setError('');
+      await update(roomRef(r.code), updates);
+    } catch (e) {
+      setError(explain(e));
+    }
+  }, []);
+
   const act = useCallback(
     async (action: Action) => {
       const r = roomLive.current;
@@ -381,5 +399,5 @@ export function useRoom() {
     [uid],
   );
 
-  return { uid, ready: !!uid, connected, code, room, error, warning, setError, create, join, leave, setCapacity, setColor, start, act };
+  return { uid, ready: !!uid, connected, code, room, error, warning, setError, create, join, leave, setCapacity, setColor, start, backToLobby, act };
 }

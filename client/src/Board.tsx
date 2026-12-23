@@ -25,13 +25,15 @@ interface Props {
   /** 拆牆模式：只顯示需要拆牆才能到的位置 */
   breakMode?: boolean;
   className?: string;
+  /** 終局數地：已經數到的格子 */
+  counted?: Set<number> | null;
 }
 
 const COLS = 'ABCDEFG';
 const edgeKey = (e: Edge) => e.o + e.i;
 const edgeXY = (e: Edge) => (e.o === 'h' ? { x: e.i % SIZE, y: Math.floor(e.i / SIZE) } : { x: e.i % (SIZE - 1), y: Math.floor(e.i / (SIZE - 1)) });
 
-export function Board({ state, canAct, onAction, breakMode = false, className = '' }: Props) {
+export function Board({ state, canAct, onAction, breakMode = false, className = '', counted = null }: Props) {
   const info = useMemo(() => computeInfluence(state), [state]);
   const [sel, setSel] = useState<string | null>(null);
   const [choice, setChoice] = useState<Move[] | null>(null);
@@ -129,7 +131,7 @@ export function Board({ state, canAct, onAction, breakMode = false, className = 
           aria-label={`${COLS[x]}${y + 1}`}
           onClick={() => clickCell(x, y)}
         >
-          {owner >= 0 && <span key={'t' + owner} className="terr" style={vars({ '--pc': COLORS[owner], animationDelay: `${order[k] * 28}ms` })} />}
+          {owner >= 0 && <span key={'t' + owner} className={`terr${counted ? (counted.has(k) ? ' counted' : ' wait') : ''}`} style={vars({ '--pc': COLORS[owner], animationDelay: `${order[k] * 28}ms` })} />}
           {owner < 0 && lean >= 0 && state.phase !== 'placement' && <span className="lean" style={vars({ '--pc': COLORS[lean] })} />}
           {trailAt(x, y) && <span className={`trail ${trailAt(x, y)}`} style={vars({ '--pc': COLORS[state.trail!.player] })} />}
           {here && <span className={`dest${here[0].breakEdge ? ' brk' : ''}${here[0].path.length === 0 ? ' stay' : ''}`} />}

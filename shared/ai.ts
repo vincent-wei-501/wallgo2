@@ -97,18 +97,36 @@ function greedyState(s: GameState, p: number): GameState | null {
   return best;
 }
 
-/** 困難：對手各走一步最佳回應後，再看自己下一手能到的最好局面 */
-function lookahead(start: GameState, me: number): number {
-  let st = start;
-  for (let guard = 0; guard < st.numPlayers && st.phase !== 'over' && st.current !== me; guard++) {
-    const nx = greedyState(st, st.current);
-    if (!nx) break;
-    st = nx;
-  }
+function bestFollow(st: GameState, me: number): number {
   if (st.phase === 'over' || st.current !== me) return evaluate(st, me);
   let best = -Infinity;
   for (const o of turnOptions(st, me)) best = Math.max(best, evaluate(o.state, me));
   return best === -Infinity ? evaluate(st, me) : best;
+}
+
+/**
+ * 困難：假設下一位對手會從他最好的幾手裡，挑對我最不利的那一手（其餘對手走各自的最佳一手），
+ * 再看我下一手能到的最好局面。
+ */
+function lookahead(start: GameState, me: number): number {
+  if (start.phase === 'over' || start.current === me) return bestFollow(start, me);
+  const opp = start.current;
+  const replies = turnOptions(start, opp)
+    .map((o) => ({ st: o.state, v: evaluate(o.state, opp) }))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 6);
+  if (!replies.length) return evaluate(start, me);
+  let worst = Infinity;
+  for (const r of replies) {
+    let st = r.st;
+    for (let guard = 0; guard < st.numPlayers && st.phase !== 'over' && st.current !== me; guard++) {
+      const nx = greedyState(st, st.current);
+      if (!nx) break;
+      st = nx;
+    }
+    worst = Math.min(worst, bestFollow(st, me));
+  }
+  return worst;
 }
 
 export function chooseActions(s: GameState, p: number, diff: Difficulty, rng: () => number = Math.random): Action[] {
@@ -127,11 +145,11 @@ export function chooseActions(s: GameState, p: number, diff: Difficulty, rng: ()
   });
   if (diff === 'hard' && !placing) {
     scored.sort((a, b) => b.v - a.v);
-    const beam = scored.slice(0, 8);
+    const beam = scored.slice(0, 12);
     let best = beam[0];
     let bv = -Infinity;
     for (const c of beam) {
-      const v = lookahead(c.o.state, p) + 0.3 * c.v + rng() * noise;
+      const v = lookahead(c.o.state, p) + 0.2 * c.v + rng() * noise;
       if (v > bv) {
         bv = v;
         best = c;

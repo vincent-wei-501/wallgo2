@@ -274,6 +274,10 @@ export function computeInfluence(s: GameState): Influence {
         if (who >= 0) {
           potential[who]++;
           cellLean[c] = who;
+        } else if (best < 99) {
+          // 距離相同：平分
+          const tied = r.owners.filter((o) => dists![o][c] === best);
+          for (const o of tied) potential[o] += 1 / tied.length;
         }
       }
     }
