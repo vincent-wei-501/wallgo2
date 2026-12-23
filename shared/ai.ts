@@ -108,13 +108,13 @@ function bestFollow(st: GameState, me: number): number {
  * 困難：假設下一位對手會從他最好的幾手裡，挑對我最不利的那一手（其餘對手走各自的最佳一手），
  * 再看我下一手能到的最好局面。
  */
-function lookahead(start: GameState, me: number): number {
+function lookahead(start: GameState, me: number, width = 6): number {
   if (start.phase === 'over' || start.current === me) return bestFollow(start, me);
   const opp = start.current;
   const replies = turnOptions(start, opp)
     .map((o) => ({ st: o.state, v: evaluate(o.state, opp) }))
     .sort((a, b) => b.v - a.v)
-    .slice(0, 6);
+    .slice(0, width);
   if (!replies.length) return evaluate(start, me);
   let worst = Infinity;
   for (const r of replies) {
@@ -133,7 +133,7 @@ export function chooseActions(s: GameState, p: number, diff: Difficulty, rng: ()
   const opts = turnOptions(s, p);
   if (!opts.length) return [];
   const placing = s.phase === 'placement';
-  const noise = diff === 'easy' ? 5 : diff === 'normal' ? 0.5 : 0.15;
+  const noise = diff === 'easy' ? 5 : diff === 'normal' ? 0.8 : 0.15;
   const scored = opts.map((o) => {
     let v = evaluate(o.state, p);
     if (placing) {
@@ -143,13 +143,15 @@ export function chooseActions(s: GameState, p: number, diff: Difficulty, rng: ()
     }
     return { o, v };
   });
-  if (diff === 'hard' && !placing) {
+  if (diff !== 'easy' && !placing) {
+    // 普通：只看對手最好的一手回應；困難：看對手最好的六手裡對我最不利的
+    const hard = diff === 'hard';
     scored.sort((a, b) => b.v - a.v);
-    const beam = scored.slice(0, 12);
+    const beam = scored.slice(0, hard ? 12 : 6);
     let best = beam[0];
     let bv = -Infinity;
     for (const c of beam) {
-      const v = lookahead(c.o.state, p) + 0.2 * c.v + rng() * noise;
+      const v = lookahead(c.o.state, p, hard ? 6 : 1) + 0.2 * c.v + (rng() * 2 - 1) * noise;
       if (v > bv) {
         bv = v;
         best = c;
