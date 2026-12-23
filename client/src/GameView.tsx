@@ -116,7 +116,8 @@ export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction
   } else {
     status = `${cur.name}築牆`;
     const p = getPiece(state, state.activePiece);
-    hint = canAct && p ? '點棋子四周發亮的位置築一道牆，或重選位置' : '';
+    const stayed = state.last?.type === 'move' && state.last.path.length === 0;
+    hint = canAct && p ? (stayed ? '這顆棋子無處可走，留在原地築一道牆；也可以重選別顆' : '點棋子四周發亮的位置築一道牆，或重選位置') : '';
   }
   const showUndo = canAct && state.phase === 'wall' && !!state.undo;
   const showBreak = canAct && state.phase === 'move' && canBreak(state, state.current);
@@ -300,7 +301,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             三人與四人局：每人 1 顆圓棋、1 顆方棋。先依順序各放一顆圓棋，再倒著順序各放一顆方棋，位置自選。
           </dd>
           <dt>移動</dt>
-          <dd>方棋沿同一方向直走 1 或 2 格。圓棋走 1 格，可以再向左或向右轉彎走 1 格，不能直走 2 格。不能穿牆或穿過棋子；完全無處可走的棋子才能留在原地。</dd>
+          <dd>方棋沿同一方向直走 1 或 2 格。圓棋走 1 格，可以再向左或向右轉彎走 1 格，不能直走 2 格。不能穿牆或穿過棋子；完全無處可走的棋子才能留在原地，點它就會直接進入築牆。</dd>
           <dt>築牆</dt>
           <dd>移動後一定要在那顆棋子所在格的四邊選一邊築牆。棋盤外緣不能築。牆對所有人都有效。牆築下去之前可以按「重選位置」收回這次移動。</dd>
           <dt>拆牆</dt>

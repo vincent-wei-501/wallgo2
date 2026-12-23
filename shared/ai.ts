@@ -17,11 +17,13 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 /** 從 me 的角度評估局面：自己的（確定＋潛在）地盤 − 最強對手的 */
 export function evaluate(s: GameState, me: number): number {
   if (s.phase === 'over' && s.result) {
+    // 終局用實際分差評估，量級和對局中一致。
+    // （以前輸了就給極低分，落後的電腦會為了不讓對局結束而一直拖延。）
     const r = s.result;
     let other = 0;
     for (let p = 0; p < s.numPlayers; p++) if (p !== me && s.active[p]) other = Math.max(other, r.scores[p]);
-    const base = r.winners.includes(me) ? (r.winners.length > 1 ? 150 : 1000) : -1000;
-    return base + (r.scores[me] - other) * 5;
+    const win = r.winners.includes(me) ? (r.winners.length > 1 ? 1.5 : 3) : 0;
+    return r.scores[me] - other + win + 0.4;
   }
   const inf = computeInfluence(s);
   const est = (p: number) => inf.secured[p] + 0.9 * inf.potential[p];

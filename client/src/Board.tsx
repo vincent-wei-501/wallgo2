@@ -90,7 +90,12 @@ export function Board({ state, canAct, onAction, breakMode = false, className = 
     const here = dests.get(y * SIZE + x);
     const p = pieceAt(state, x, y);
     if (p && p.id === sel && here) return commit(here[0]); // 原地不動
-    if (p && p.owner === me && movable.has(p.id)) return setSel(p.id === sel ? null : p.id);
+    if (p && p.owner === me && movable.has(p.id)) {
+      // 無處可走的棋子：直接留在原地進入築牆（築牆前仍可按「重選位置」反悔）
+      const own = moves.filter((m) => m.pieceId === p.id);
+      if (own.length === 1 && own[0].path.length === 0) return commit(own[0]);
+      return setSel(p.id === sel ? null : p.id);
+    }
     if (!here) return setSel(null);
     const distinct = here.filter((m, i) => !m.breakEdge || here.findIndex((o) => o.breakEdge && sameEdge(o.breakEdge, m.breakEdge!)) === i);
     if (distinct.length > 1 && distinct.every((m) => m.breakEdge)) setChoice(distinct);
