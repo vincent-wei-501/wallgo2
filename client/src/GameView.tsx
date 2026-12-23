@@ -46,8 +46,9 @@ export function GameView({ state, seats, canAct, onAction, onExit, onRestart, re
   } else {
     status = `${cur.name}築牆`;
     const p = getPiece(state, state.activePiece);
-    hint = canAct && p ? '點棋子四周發亮的位置築一道牆' : '';
+    hint = canAct && p ? '點棋子四周發亮的位置築一道牆，或重選位置' : '';
   }
+  const showUndo = canAct && state.phase === 'wall' && !!state.undo;
   const showBreak = canAct && state.phase === 'move' && canBreak(state, state.current);
 
   const ranking = over && state.result
@@ -79,6 +80,11 @@ export function GameView({ state, seats, canAct, onAction, onExit, onRestart, re
       <main className="table">
         <div className="board-wrap">
           <Board state={state} canAct={canAct} onAction={onAction} breakMode={breakMode} />
+          {showUndo && (
+            <button type="button" className="break-btn" onClick={() => onAction({ type: 'undo' })}>
+              重選位置
+            </button>
+          )}
           {showBreak && (
             <button type="button" className={`break-btn${breakMode ? ' on' : ''}`} onClick={() => setBreakMode((v) => !v)} aria-pressed={breakMode}>
               <i className="hammer" />
@@ -172,10 +178,16 @@ export function Rules({ onClose }: { onClose: () => void }) {
         <h2>規則</h2>
         <p>用牆圍出只有自己棋子的區域，圍到的格數就是分數。格數最多的人獲勝；同分比最大的單一領地。</p>
         <dl>
+          <dt>開局</dt>
+          <dd>
+            兩人局：每人 2 顆圓棋、2 顆方棋。圓棋固定在起始位置（先手 F2、B6，後手 B2、F6），方棋依「先手、後手、後手、先手」的順序輪流放在任意空格。
+            <br />
+            三人與四人局：每人 1 顆圓棋、1 顆方棋。先依順序各放一顆圓棋，再倒著順序各放一顆方棋，位置自選。
+          </dd>
           <dt>移動</dt>
           <dd>方棋沿同一方向直走 1 或 2 格。圓棋走 1 格，可以再向左或向右轉彎走 1 格，不能直走 2 格。不能穿牆或穿過棋子；完全無處可走的棋子才能留在原地。</dd>
           <dt>築牆</dt>
-          <dd>移動後一定要在那顆棋子所在格的四邊選一邊築牆。棋盤外緣不能築。牆對所有人都有效。</dd>
+          <dd>移動後一定要在那顆棋子所在格的四邊選一邊築牆。棋盤外緣不能築。牆對所有人都有效。牆築下去之前可以按「重選位置」收回這次移動。</dd>
           <dt>拆牆</dt>
           <dd>三人與四人局，每人一局可以拆一次：拆掉擋住這次移動的一道牆並通過。</dd>
           <dt>結束</dt>

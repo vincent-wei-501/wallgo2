@@ -48,6 +48,33 @@ for (const m of legalMoves(t, 0).filter((m) => m.pieceId.includes('s') && m.path
 assert(!applyAction(t, 1, { type: 'move', pieceId: 'p1s0', path: [1] }).ok);
 assert(!applyAction(t, 0, { type: 'move', pieceId: 'p0s0', path: [1, 2] }).ok);
 assert(!applyAction(t, 0, { type: 'wall', dir: 0 }).ok);
+// 築牆前可以重選：位置還原、回到移動階段；築牆後就不能了
+{
+  const m = legalMoves(t, 0)[0];
+  const a = applyAction(t, 0, { type: 'move', pieceId: m.pieceId, path: m.path });
+  assert(a.ok && a.state.phase === 'wall');
+  const u = applyAction(a.state, 0, { type: 'undo' });
+  assert(u.ok && u.state.phase === 'move' && u.state.current === 0);
+  assert.deepEqual(u.state.pieces, t.pieces);
+  assert(!applyAction(u.state, 0, { type: 'undo' }).ok);
+  assert(!applyAction(t, 0, { type: 'undo' }).ok);
+}
+// 拆牆後重選：牆與拆牆次數都要還原
+{
+  let b = createGame(3);
+  for (const [x, y] of [[0, 0], [6, 6], [3, 3], [3, 5], [6, 0], [1, 0]]) {
+    const r = applyAction(b, b.current, { type: 'place', x, y });
+    assert(r.ok);
+    b = r.state;
+  }
+  b.vWalls[0] = 2; // A1 與 B1 之間；B1 有棋子，所以改擋下方
+  b.hWalls[0] = 1; // A1 下方的牆
+  const mv = legalMoves(b, 0).find((m) => m.pieceId === 'p0r0' && m.breakEdge && m.path.length === 1 && m.path[0] === 2)!;
+  const a = applyAction(b, 0, { type: 'move', pieceId: mv.pieceId, path: mv.path });
+  assert(a.ok && a.state.breakUsed[0] && a.state.hWalls[0] === -1);
+  const u = applyAction(a.state, 0, { type: 'undo' });
+  assert(u.ok && !u.state.breakUsed[0] && u.state.hWalls[0] === 1);
+}
 
 const t0 = Date.now();
 const tally: Record<string, number> = {};

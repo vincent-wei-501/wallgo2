@@ -29,6 +29,7 @@ export type LastEvent =
   | { type: 'place'; player: number; pieceId: string }
   | { type: 'move'; player: number; pieceId: string; from: { x: number; y: number }; path: Dir[]; broke: Edge | null }
   | { type: 'wall'; player: number; edge: Edge }
+  | { type: 'undo'; player: number; pieceId: string }
   | { type: 'leave'; player: number };
 
 export interface GameResult {
@@ -49,6 +50,8 @@ export interface GameState {
   current: number;
   /** 築牆階段：剛移動的棋子 */
   activePiece: string | null;
+  /** 築牆前可以反悔：記住這次移動前的位置與被拆掉的牆 */
+  undo: { pieceId: string; x: number; y: number; broke: Edge | null; brokeOwner: number } | null;
   breakUsed: boolean[];
   active: boolean[];
   turn: number;
@@ -60,7 +63,8 @@ export interface GameState {
 export type Action =
   | { type: 'place'; x: number; y: number }
   | { type: 'move'; pieceId: string; path: Dir[] }
-  | { type: 'wall'; dir: Dir };
+  | { type: 'wall'; dir: Dir }
+  | { type: 'undo' };
 
 export interface Move {
   pieceId: string;
@@ -143,6 +147,7 @@ export function createGame(numPlayers: number): GameState {
     placementIdx: 0,
     current: placement[0].player,
     activePiece: null,
+    undo: null,
     breakUsed: new Array(numPlayers).fill(false),
     active: new Array(numPlayers).fill(true),
     turn: 0,
@@ -392,6 +397,7 @@ export function shouldSkip(s: GameState, player: number): boolean {
 function finish(s: GameState) {
   s.phase = 'over';
   s.activePiece = null;
+  s.undo = null;
   s.result = computeResult(s);
 }
 
@@ -401,6 +407,7 @@ function activeCount(s: GameState) {
 
 function endTurn(s: GameState) {
   s.activePiece = null;
+  s.undo = null;
   if (activeCount(s) <= 1 || isSettled(s)) return finish(s);
   for (let i = 1; i <= s.numPlayers; i++) {
     const cand = (s.current + i) % s.numPlayers;
@@ -453,6 +460,7 @@ export function applyAction(prev: GameState, player: number, a: Action): ApplyRe
     if (!move) return { ok: false, error: '不合法的移動' };
     const piece = getPiece(s, move.pieceId)!;
     const from = { x: piece.x, y: piece.y };
+    s.undo = { pieceId: piece.id, x: from.x, y: from.y, broke: move.breakEdge ?? null, brokeOwner: move.breakEdge ? wallAt(s, move.breakEdge) : -1 };
     if (move.breakEdge) {
       setWall(s, move.breakEdge, -1);
       s.breakUsed[player] = true;
@@ -477,6 +485,24 @@ export function applyAction(prev: GameState, player: number, a: Action): ApplyRe
     setWall(s, e, player);
     s.last = { type: 'wall', player, edge: e };
     endTurn(s);
+    return { ok: true, state: s };
+  }
+
+  if (a.type === 'undo') {
+    // 還沒築牆前可以收回這次移動，重新選棋子與位置（被拆的牆與拆牆次數一併還原）
+    if (s.phase !== 'wall' || !s.undo) return { ok: false, error: '現在不能重選' };
+    const piece = getPiece(s, s.undo.pieceId);
+    if (!piece) return { ok: false, error: '找不到棋子' };
+    piece.x = s.undo.x;
+    piece.y = s.undo.y;
+    if (s.undo.broke) {
+      setWall(s, s.undo.broke, s.undo.brokeOwner);
+      s.breakUsed[player] = false;
+    }
+    s.last = { type: 'undo', player, pieceId: piece.id };
+    s.undo = null;
+    s.activePiece = null;
+    s.phase = 'move';
     return { ok: true, state: s };
   }
 
