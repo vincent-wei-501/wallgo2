@@ -5,11 +5,15 @@ import { Board } from './Board';
 import { Rules } from './GameView';
 import { LocalGame, LocalSeat } from './LocalGame';
 import { isConfigured } from './firebaseConfig';
-import { SEAT_NAMES } from './theme';
+import { SEAT_NAMES, setColors } from './theme';
+import { Tutorial } from './Tutorial';
 
 const OnlineRoom = lazy(() => import('./OnlineRoom'));
 
-type Screen = { at: 'home' } | { at: 'local'; seats: LocalSeat[]; key: number } | { at: 'online' };
+type Screen = { at: 'home' } | { at: 'local'; seats: LocalSeat[]; key: number } | { at: 'online' } | { at: 'tutorial' };
+
+/** 邀請連結 ?room=XXXXX */
+const invite = new URLSearchParams(location.search).get('room') || '';
 
 /** 首頁展示用：固定亂數種子跑出的一個中盤局面 */
 function demoState(): GameState {
@@ -28,15 +32,29 @@ function demoState(): GameState {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>({ at: 'home' });
+  const [screen, setScreen] = useState<Screen>(invite ? { at: 'online' } : { at: 'home' });
   const [mode, setMode] = useState<'ai' | 'hotseat'>('ai');
   const [humans, setHumans] = useState(2);
   const [bots, setBots] = useState(1);
   const [diff, setDiff] = useState<Difficulty>('normal');
   const [rules, setRules] = useState(false);
   const demo = useMemo(demoState, []);
-  const home = () => setScreen({ at: 'home' });
+  const home = () => {
+    setColors();
+    if (location.search) history.replaceState(null, '', location.pathname);
+    setScreen({ at: 'home' });
+  };
 
+  function startLocal() {
+    setColors();
+    const seats: LocalSeat[] =
+      mode === 'hotseat'
+        ? Array.from({ length: humans }, (_, i) => ({ name: SEAT_NAMES[i], ai: null }))
+        : [{ name: SEAT_NAMES[0], ai: null }, ...Array.from({ length: bots }, (_, i) => ({ name: SEAT_NAMES[i + 1], ai: diff }))];
+    setScreen({ at: 'local', seats, key: Date.now() });
+  }
+
+  if (screen.at === 'tutorial') return <Tutorial onExit={home} onPlay={() => startLocal()} />;
   if (screen.at === 'local') return <LocalGame key={screen.key} seats={screen.seats} onExit={home} />;
   if (screen.at === 'online') {
     if (!isConfigured)
@@ -59,18 +77,11 @@ export default function App() {
       );
     return (
       <Suspense fallback={<div className="page"><div className="panel narrow"><p className="muted">載入中</p></div></div>}>
-        <OnlineRoom onExit={home} />
+        <OnlineRoom onExit={home} inviteCode={invite} />
       </Suspense>
     );
   }
 
-  const startLocal = () => {
-    const seats: LocalSeat[] =
-      mode === 'hotseat'
-        ? Array.from({ length: humans }, (_, i) => ({ name: SEAT_NAMES[i], ai: null }))
-        : [{ name: SEAT_NAMES[0], ai: null }, ...Array.from({ length: bots }, (_, i) => ({ name: SEAT_NAMES[i + 1], ai: diff }))];
-    setScreen({ at: 'local', seats, key: Date.now() });
-  };
 
   return (
     <div className="home">
@@ -138,9 +149,14 @@ export default function App() {
           <button type="button" className="primary wide" onClick={() => setScreen({ at: 'online' })}>
             建立或加入房間
           </button>
-          <button type="button" className="ghost wide" onClick={() => setRules(true)}>
-            看規則
-          </button>
+          <div className="row two">
+            <button type="button" className="ghost" onClick={() => setScreen({ at: 'tutorial' })}>
+              新手教學
+            </button>
+            <button type="button" className="ghost" onClick={() => setRules(true)}>
+              看規則
+            </button>
+          </div>
         </section>
       </div>
       {rules && <Rules onClose={() => setRules(false)} />}

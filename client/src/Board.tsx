@@ -95,6 +95,14 @@ export function Board({ state, canAct, onAction, breakMode = false, className = 
     else commit(distinct[0]);
   };
 
+  const trailAt = (x: number, y: number) => {
+    const t = state.trail;
+    if (!t || state.phase === 'placement') return '';
+    if (t.from.x === x && t.from.y === y) return 'from';
+    if (t.to.x === x && t.to.y === y) return 'to';
+    return '';
+  };
+
   // 領地確定時由區域內依序亮起
   const order = useMemo(() => {
     const o = new Array<number>(SIZE * SIZE).fill(0);
@@ -123,6 +131,7 @@ export function Board({ state, canAct, onAction, breakMode = false, className = 
         >
           {owner >= 0 && <span key={'t' + owner} className="terr" style={vars({ '--pc': COLORS[owner], animationDelay: `${order[k] * 28}ms` })} />}
           {owner < 0 && lean >= 0 && state.phase !== 'placement' && <span className="lean" style={vars({ '--pc': COLORS[lean] })} />}
+          {trailAt(x, y) && <span className={`trail ${trailAt(x, y)}`} style={vars({ '--pc': COLORS[state.trail!.player] })} />}
           {here && <span className={`dest${here[0].breakEdge ? ' brk' : ''}${here[0].path.length === 0 ? ' stay' : ''}`} />}
         </button>,
       );

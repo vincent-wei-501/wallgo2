@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { GameState } from '../../shared/game';
 import { GameView, Seat } from './GameView';
 import { useRoom } from './online';
-import { COLORS, vars } from './theme';
+import { PALETTE, setColors, vars } from './theme';
 
 const NAME_KEY = 'wallgo2.name';
 
-export default function OnlineRoom({ onExit }: { onExit: () => void }) {
+export default function OnlineRoom({ onExit, inviteCode = '' }: { onExit: () => void; inviteCode?: string }) {
   const net = useRoom();
   const [name, setName] = useState(() => {
     try {
@@ -14,7 +15,8 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
       return '';
     }
   });
-  const [codeInput, setCodeInput] = useState('');
+  const [codeInput, setCodeInput] = useState(inviteCode.toUpperCase().slice(0, 5));
+  const seen = useRef<GameState[]>([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -90,10 +92,18 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
   const isHost = room.hostUid === uid;
   const alive = room.members.filter((m) => !m.left);
   const leave = () => run(net.leave).then(onExit);
+  const hex = (i: number) => PALETTE[i % PALETTE.length].hex;
 
   // 對局中
   if (room.status === 'playing' && room.game) {
     const g = room.game;
+    // 收集這一局看過的局面，結束後可以回放（中途重新整理的話只有後半段）
+    const lastSeen = seen.current[seen.current.length - 1];
+    if (!lastSeen || g.seq < lastSeen.seq) seen.current = [g];
+    else if (g.seq !== lastSeen.seq) seen.current = [...seen.current, g];
+    const bySeat: string[] = [];
+    for (const m of room.members) bySeat[m.seat] = bySeat[m.seat] ?? hex(m.color);
+    setColors(bySeat);
     const seats: Seat[] = [];
     for (const m of room.members) {
       seats[m.seat] = seats[m.seat] ?? {
@@ -111,6 +121,7 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
         seats={seats}
         canAct={canAct}
         onAction={net.act}
+        history={seen.current}
         onExit={leave}
         onRestart={isHost && alive.length >= 2 ? net.start : undefined}
         restartLabel={`再來一局（${alive.length} 人）`}
@@ -130,15 +141,32 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
   }
 
   // 等候室
+  const link = `${location.origin}${location.pathname}?room=${room.code}`;
+  const flash = () => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(room.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      flash();
     } catch {
       /* 無法複製時玩家可以直接看畫面上的碼 */
     }
   };
+  /** 分享邀請連結：朋友點開就會帶著房間碼進來 */
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: '牆壁圍棋 2', text: `來玩牆壁圍棋，房間碼 ${room.code}`, url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        flash();
+      }
+    } catch {
+      /* 使用者取消分享 */
+    }
+  };
+  const taken = new Set(alive.filter((m) => m.uid !== uid).map((m) => m.color));
   return (
     <div className="page">
       <header className="bar">
@@ -156,12 +184,15 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
           {room.code.split('').map((c, i) => (
             <b key={i}>{c}</b>
           ))}
-          <small>{copied ? '已複製' : '點一下複製，傳給朋友'}</small>
+          <small>{copied ? '已複製' : '點房間碼可以複製'}</small>
+        </button>
+        <button type="button" className="ghost wide" onClick={share}>
+          分享邀請連結
         </button>
 
         <ul className="members">
-          {alive.map((m, i) => (
-            <li key={m.uid} style={vars({ '--pc': COLORS[i] })}>
+          {alive.map((m) => (
+            <li key={m.uid} style={vars({ '--pc': hex(m.color) })}>
               <i className="chip round" />
               <span className="name">{m.name}</span>
               {m.uid === room.hostUid && <em>房主</em>}
@@ -175,6 +206,24 @@ export default function OnlineRoom({ onExit }: { onExit: () => void }) {
             </li>
           ))}
         </ul>
+
+        <div className="field">
+          你的顏色
+          <div className="swatches">
+            {PALETTE.map((c, i) => (
+              <button
+                key={c.hex}
+                type="button"
+                className={me.color === i ? 'on' : ''}
+                style={vars({ '--pc': c.hex })}
+                disabled={taken.has(i)}
+                aria-label={c.name}
+                aria-pressed={me.color === i}
+                onClick={() => net.setColor(i)}
+              />
+            ))}
+          </div>
+        </div>
 
         {isHost ? (
           <>

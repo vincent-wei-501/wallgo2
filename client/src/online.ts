@@ -32,6 +32,8 @@ export interface Member {
   uid: string;
   name: string;
   seat: number;
+  /** PALETTE 的索引 */
+  color: number;
   left: boolean;
   online: boolean;
   joinedAt: number;
@@ -132,6 +134,7 @@ export function useRoom() {
         uid: id,
         name: m.name || '玩家',
         seat: m.seat ?? 0,
+        color: typeof m.color === 'number' ? m.color : m.seat ?? 0,
         left: !!m.left,
         online: !!raw.presence?.[id]?.online,
         joinedAt: m.joinedAt || 0,
@@ -187,7 +190,7 @@ export function useRoom() {
           if ((await get(roomRef(c, 'meta'))).exists()) continue;
           await set(roomRef(c), {
             meta: { hostUid: uid, capacity: 2, status: 'lobby', createdAt: serverTimestamp() },
-            members: { [uid]: { name, seat: 0, left: false, joinedAt: serverTimestamp() } },
+            members: { [uid]: { name, seat: 0, color: 0, left: false, joinedAt: serverTimestamp() } },
           });
           saveSession(c);
           setCode(c);
@@ -220,7 +223,10 @@ export function useRoom() {
             if (cur.meta?.status !== 'lobby') reason = '這個房間已經開始對局';
             else if (count >= (cur.meta?.capacity || 2)) reason = '房間已滿';
             if (reason) return;
-            cur.members = { ...members, [uid]: { name, seat: count, left: false, joinedAt: Date.now() + offset.current } };
+            const taken = Object.values<any>(members).filter((m) => !m.left).map((m) => m.color);
+            let color = 0;
+            while (taken.includes(color) && color < 7) color++;
+            cur.members = { ...members, [uid]: { name, seat: count, color, left: false, joinedAt: Date.now() + offset.current } };
             return cur;
           },
           { applyLocally: false },
@@ -308,6 +314,20 @@ export function useRoom() {
     }
   }, []);
 
+  /** 換顏色：別人用掉的不能選 */
+  const setColor = useCallback(
+    async (n: number) => {
+      const r = roomLive.current;
+      if (!r || !uid || r.members.some((m) => !m.left && m.uid !== uid && m.color === n)) return;
+      try {
+        await set(roomRef(r.code, `members/${uid}/color`), n);
+      } catch (e) {
+        setError(explain(e));
+      }
+    },
+    [uid],
+  );
+
   const start = useCallback(async () => {
     const r = roomLive.current;
     if (!r) return;
@@ -361,5 +381,5 @@ export function useRoom() {
     [uid],
   );
 
-  return { uid, ready: !!uid, connected, code, room, error, warning, setError, create, join, leave, setCapacity, start, act };
+  return { uid, ready: !!uid, connected, code, room, error, warning, setError, create, join, leave, setCapacity, setColor, start, act };
 }

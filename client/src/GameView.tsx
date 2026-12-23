@@ -21,21 +21,35 @@ interface Props {
   /** 棋盤上方的提示（連線狀態、警告等） */
   notice?: ReactNode;
   footer?: ReactNode;
+  /** 悔棋（單機） */
+  onUndo?: () => void;
+  /** 這一局經過的所有局面，用於結束後回放 */
+  history?: GameState[];
 }
 
-export function GameView({ state, seats, canAct, onAction, onExit, onRestart, restartLabel = '再來一局', notice, footer }: Props) {
+export function GameView({ state: liveState, seats, canAct: liveCanAct, onAction, onExit, onRestart, restartLabel = '再來一局', notice, footer, onUndo, history }: Props) {
+  const [replay, setReplay] = useState<number | null>(null);
+  const inReplay = replay !== null && !!history && !!history[replay];
+  const state = inReplay ? history![replay!] : liveState;
+  const canAct = inReplay ? false : liveCanAct;
   const [breakMode, setBreakMode] = useState(false);
   const [rules, setRules] = useState(false);
   const [hideResult, setHideResult] = useState(false);
   const info = useMemo(() => computeInfluence(state), [state]);
   useEffect(() => setBreakMode(false), [state.seq]);
-  useEffect(() => setHideResult(false), [state.phase]);
+  useEffect(() => {
+    setHideResult(false);
+    setReplay(null);
+  }, [liveState.phase]);
 
   const cur = seats[state.current];
-  const over = state.phase === 'over';
+  const over = liveState.phase === 'over' && !inReplay;
   let status = '';
   let hint = '';
-  if (over) status = '對局結束';
+  if (inReplay) {
+    status = '回放';
+    hint = `第 ${replay! + 1} / ${history!.length} 步`;
+  } else if (over) status = '對局結束';
   else if (state.phase === 'placement') {
     const kind = state.placement[state.placementIdx]?.kind === 'round' ? '圓棋' : '方棋';
     status = `${cur.name}放置${kind}`;
@@ -51,6 +65,7 @@ export function GameView({ state, seats, canAct, onAction, onExit, onRestart, re
   const showUndo = canAct && state.phase === 'wall' && !!state.undo;
   const showBreak = canAct && state.phase === 'move' && canBreak(state, state.current);
 
+  const stepTo = (i: number) => setReplay(Math.max(0, Math.min(history!.length - 1, i)));
   const ranking = over && state.result
     ? seats
         .map((s, i) => ({ s, i }))
@@ -80,6 +95,20 @@ export function GameView({ state, seats, canAct, onAction, onExit, onRestart, re
       <main className="table">
         <div className="board-wrap">
           <Board state={state} canAct={canAct} onAction={onAction} breakMode={breakMode} />
+          {inReplay && (
+            <div className="replay">
+              <button type="button" className="ghost" onClick={() => stepTo(0)} aria-label="回到開頭">⏮</button>
+              <button type="button" className="ghost" onClick={() => stepTo(replay! - 1)} aria-label="上一步">◀</button>
+              <input type="range" min={0} max={history!.length - 1} value={replay!} onChange={(e) => stepTo(Number(e.target.value))} aria-label="回放進度" />
+              <button type="button" className="ghost" onClick={() => stepTo(replay! + 1)} aria-label="下一步">▶</button>
+              <button type="button" className="primary" onClick={() => setReplay(null)}>結束回放</button>
+            </div>
+          )}
+          {!inReplay && onUndo && !over && (
+            <button type="button" className="break-btn quiet" onClick={onUndo}>
+              悔棋
+            </button>
+          )}
           {showUndo && (
             <button type="button" className="break-btn" onClick={() => onAction({ type: 'undo' })}>
               重選位置
@@ -151,6 +180,16 @@ export function GameView({ state, seats, canAct, onAction, onExit, onRestart, re
               <button type="button" className="ghost" onClick={() => setHideResult(true)}>
                 看棋盤
               </button>
+              {history && history.length > 1 && (
+                <button type="button" className="ghost" onClick={() => setReplay(0)}>
+                  回放
+                </button>
+              )}
+              {onUndo && (
+                <button type="button" className="ghost" onClick={onUndo}>
+                  悔棋
+                </button>
+              )}
               {onRestart && (
                 <button type="button" className="primary" onClick={onRestart}>
                   {restartLabel}

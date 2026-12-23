@@ -50,6 +50,8 @@ export interface GameState {
   current: number;
   /** 築牆階段：剛移動的棋子 */
   activePiece: string | null;
+  /** 最近一次移動的起點與終點（讓對手看得出剛剛走了哪一步） */
+  trail: { player: number; from: { x: number; y: number }; to: { x: number; y: number } } | null;
   /** 築牆前可以反悔：記住這次移動前的位置與被拆掉的牆 */
   undo: { pieceId: string; x: number; y: number; broke: Edge | null; brokeOwner: number } | null;
   breakUsed: boolean[];
@@ -148,6 +150,7 @@ export function createGame(numPlayers: number): GameState {
     current: placement[0].player,
     activePiece: null,
     undo: null,
+    trail: null,
     breakUsed: new Array(numPlayers).fill(false),
     active: new Array(numPlayers).fill(true),
     turn: 0,
@@ -467,6 +470,7 @@ export function applyAction(prev: GameState, player: number, a: Action): ApplyRe
     }
     piece.x = move.x;
     piece.y = move.y;
+    s.trail = move.path.length ? { player, from, to: { x: move.x, y: move.y } } : null;
     s.last = { type: 'move', player, pieceId: piece.id, from, path: move.path, broke: move.breakEdge ?? null };
     if (wallOptions(s, piece).length === 0) endTurn(s);
     else {
@@ -501,6 +505,7 @@ export function applyAction(prev: GameState, player: number, a: Action): ApplyRe
     }
     s.last = { type: 'undo', player, pieceId: piece.id };
     s.undo = null;
+    s.trail = null;
     s.activePiece = null;
     s.phase = 'move';
     return { ok: true, state: s };

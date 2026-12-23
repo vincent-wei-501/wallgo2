@@ -483,3 +483,31 @@ em.off { color: #f0a08f; border-color: rgba(240, 160, 143, 0.4); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ───────── 上一步的軌跡 ───────── */
+.trail { position: absolute; pointer-events: none; }
+.trail.from { left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--pc) 85%, #2a1608); opacity: 0.85; }
+.trail.to { inset: 5%; border-radius: 10%; box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--pc) 80%, #fff), 0 0 calc(var(--cell) * 0.22) color-mix(in srgb, var(--pc) 70%, transparent); }
+.wall.last { outline: 1.5px solid rgba(255, 248, 228, 0.95); outline-offset: 1px; }
+
+/* ───────── 悔棋、回放 ───────── */
+.break-btn.quiet { border-color: var(--line); background: rgba(255, 236, 200, 0.05); color: var(--paper); }
+.board-wrap > .break-btn + .break-btn { margin-top: -4px; }
+.replay { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 8px; width: 100%; }
+.replay .ghost { padding: 0.4em 0.8em; }
+.replay .primary { padding: 0.45em 1em; white-space: nowrap; }
+.replay input[type='range'] { padding: 0; height: 28px; background: none; border: 0; accent-color: var(--brass); }
+.row.two { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* ───────── 顏色選擇 ───────── */
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+.swatches button { aspect-ratio: 1; padding: 0; border-radius: 50%; border: 2px solid transparent; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 70%, #fff), var(--pc) 60%, color-mix(in srgb, var(--pc) 60%, #000)); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); transition: transform 0.15s, box-shadow 0.15s; }
+.swatches button.on { transform: scale(1.12); box-shadow: 0 0 0 2px var(--ink-2), 0 0 0 4px var(--pc), 0 0 16px var(--pc); }
+.swatches button:disabled { opacity: 0.22; cursor: not-allowed; }
+
+/* ───────── 新手教學 ───────── */
+.table.tutor { flex-direction: column; align-items: center; justify-content: flex-start; gap: 16px; }
+.coach { width: min(100%, calc(var(--cell) * 7.72)); display: grid; gap: 12px; padding: 14px 18px; border-radius: 14px; background: linear-gradient(180deg, rgba(46, 35, 25, 0.9), rgba(27, 21, 16, 0.92)); border: 1px solid var(--line); font-family: var(--serif); font-size: 16px; min-height: 5.6em; align-content: center; transition: border-color 0.3s, box-shadow 0.3s; }
+.coach.ok { border-color: rgba(216, 180, 115, 0.8); box-shadow: 0 0 28px rgba(226, 158, 78, 0.3); }
+.coach.bad { border-color: rgba(240, 160, 143, 0.7); }
+.coach .primary { justify-self: start; }
