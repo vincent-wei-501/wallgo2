@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "wallgo": {
+      "rooms": {
+        "$code": {
+          ".read": "auth != null",
+          ".write": "auth != null && (!data.exists() || data.child('members').child(auth.uid).exists() || (data.child('meta/status').val() === 'lobby' && newData.child('members').child(auth.uid).exists()))",
+          "meta": {
+            "capacity": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 4" },
+            "status": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'" }
+          },
+          "members": {
+            "$uid": {
+              "name": { ".validate": "newData.isString() && newData.val().length <= 12" }
+            }
+          },
+          "game": {
+            ".validate": "newData.hasChildren(['rev', 'json', 'kind', 'turnUid']) && ((data.exists() && newData.child('rev').val() === data.child('rev').val() && newData.child('json').val() === data.child('json').val()) || ((!data.exists() || newData.child('rev').val() === data.child('rev').val() + 1) && (newData.child('kind').val() === 'leave' || (newData.child('kind').val() === 'start' && root.child('wallgo/rooms/' + $code + '/meta/hostUid').val() === auth.uid) || (newData.child('kind').val() === 'action' && data.child('turnUid').val() === auth.uid))))"
+          }
+        }
+      }
+    }
+  }
+}

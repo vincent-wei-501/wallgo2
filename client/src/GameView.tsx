@@ -1,0 +1,190 @@
+import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { Action, GameState, canBreak, computeInfluence, getPiece } from '../../shared/game';
+import { Board } from './Board';
+import { COLORS, vars } from './theme';
+
+export interface Seat {
+  name: string;
+  /** 顯示在名字旁的小標記，例如「AI 困難」「你」「離線」 */
+  tag?: string;
+  offline?: boolean;
+}
+
+interface Props {
+  state: GameState;
+  seats: Seat[];
+  canAct: boolean;
+  onAction: (a: Action) => void;
+  onExit: () => void;
+  onRestart?: () => void;
+  restartLabel?: string;
+  /** 棋盤上方的提示（連線狀態、警告等） */
+  notice?: ReactNode;
+  footer?: ReactNode;
+}
+
+export function GameView({ state, seats, canAct, onAction, onExit, onRestart, restartLabel = '再來一局', notice, footer }: Props) {
+  const [breakMode, setBreakMode] = useState(false);
+  const [rules, setRules] = useState(false);
+  const [hideResult, setHideResult] = useState(false);
+  const info = useMemo(() => computeInfluence(state), [state]);
+  useEffect(() => setBreakMode(false), [state.seq]);
+  useEffect(() => setHideResult(false), [state.phase]);
+
+  const cur = seats[state.current];
+  const over = state.phase === 'over';
+  let status = '';
+  let hint = '';
+  if (over) status = '對局結束';
+  else if (state.phase === 'placement') {
+    const kind = state.placement[state.placementIdx]?.kind === 'round' ? '圓棋' : '方棋';
+    status = `${cur.name}放置${kind}`;
+    hint = canAct ? '點一個空格放下棋子' : '';
+  } else if (state.phase === 'move') {
+    status = `${cur.name}的回合`;
+    hint = canAct ? (breakMode ? '選棋子，再點要穿過牆抵達的位置' : '選一顆棋子，再點要去的位置') : '';
+  } else {
+    status = `${cur.name}築牆`;
+    const p = getPiece(state, state.activePiece);
+    hint = canAct && p ? '點棋子四周發亮的位置築一道牆' : '';
+  }
+  const showBreak = canAct && state.phase === 'move' && canBreak(state, state.current);
+
+  const ranking = over && state.result
+    ? seats
+        .map((s, i) => ({ s, i }))
+        .slice(0, state.numPlayers)
+        .sort((a, b) => Number(state.active[b.i]) - Number(state.active[a.i]) || state.result!.scores[b.i] - state.result!.scores[a.i] || state.result!.largest[b.i] - state.result!.largest[a.i])
+    : [];
+  const winners = state.result?.winners || [];
+
+  return (
+    <div className="game">
+      <header className="bar">
+        <button type="button" className="ghost" onClick={onExit}>
+          離開
+        </button>
+        <div className={`status${over ? ' over' : ''}`} style={vars({ '--pc': COLORS[state.current] })}>
+          {!over && <i className="turn-dot" />}
+          <strong>{status}</strong>
+          {hint && <span>{hint}</span>}
+        </div>
+        <button type="button" className="ghost" onClick={() => setRules(true)}>
+          規則
+        </button>
+      </header>
+
+      {notice}
+
+      <main className="table">
+        <div className="board-wrap">
+          <Board state={state} canAct={canAct} onAction={onAction} breakMode={breakMode} />
+          {showBreak && (
+            <button type="button" className={`break-btn${breakMode ? ' on' : ''}`} onClick={() => setBreakMode((v) => !v)} aria-pressed={breakMode}>
+              <i className="hammer" />
+              {breakMode ? '取消拆牆' : '這一步拆牆'}
+            </button>
+          )}
+        </div>
+
+        <aside className="players">
+          {seats.slice(0, state.numPlayers).map((s, i) => {
+            const gone = !state.active[i];
+            const turn = !over && state.current === i;
+            return (
+              <div key={i} className={`player${turn ? ' turn' : ''}${gone ? ' gone' : ''}`} style={vars({ '--pc': COLORS[i] })}>
+                <div className="who">
+                  <span className="chips">
+                    <i className="chip round" />
+                    <i className="chip square" />
+                  </span>
+                  <span className="name">{s.name}</span>
+                  {gone ? <em>已離開</em> : s.tag && <em className={s.offline ? 'off' : ''}>{s.tag}</em>}
+                </div>
+                <div className="score">
+                  <b>{info.secured[i]}</b>
+                  <span>
+                    格領地
+                    {!over && !gone && info.potential[i] > 0 && <small>預估再 +{info.potential[i]}</small>}
+                  </span>
+                </div>
+                {state.numPlayers >= 3 && !gone && (
+                  <div className={`token${state.breakUsed[i] ? ' used' : ''}`} title="拆牆">
+                    <i className="hammer" />
+                    {state.breakUsed[i] ? '拆牆已用' : '可拆牆一次'}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {footer}
+        </aside>
+      </main>
+
+      {over && state.result && !hideResult && (
+        <div className="veil" role="dialog" aria-modal="true">
+          <div className="sheet result">
+            <h2>{winners.length === 1 ? `${seats[winners[0]].name}獲勝` : winners.length > 1 ? '平局' : '對局結束'}</h2>
+            <ol>
+              {ranking.map(({ s, i }) => (
+                <li key={i} className={winners.includes(i) ? 'win' : ''} style={vars({ '--pc': COLORS[i] })}>
+                  <i className="chip round" />
+                  <span className="name">{s.name}</span>
+                  {state.active[i] ? (
+                    <>
+                      <b>{state.result!.scores[i]}</b>
+                      <small>最大領地 {state.result!.largest[i]}</small>
+                    </>
+                  ) : (
+                    <small>已離開</small>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <div className="row">
+              <button type="button" className="ghost" onClick={() => setHideResult(true)}>
+                看棋盤
+              </button>
+              {onRestart && (
+                <button type="button" className="primary" onClick={onRestart}>
+                  {restartLabel}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {over && hideResult && (
+        <button type="button" className="primary float" onClick={() => setHideResult(false)}>
+          看結果
+        </button>
+      )}
+
+      {rules && <Rules onClose={() => setRules(false)} />}
+    </div>
+  );
+}
+
+export function Rules({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="veil" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="sheet rules" onClick={(e) => e.stopPropagation()}>
+        <h2>規則</h2>
+        <p>用牆圍出只有自己棋子的區域，圍到的格數就是分數。格數最多的人獲勝；同分比最大的單一領地。</p>
+        <dl>
+          <dt>移動</dt>
+          <dd>方棋沿同一方向直走 1 或 2 格。圓棋走 1 格，可以再向左或向右轉彎走 1 格，不能直走 2 格。不能穿牆或穿過棋子；完全無處可走的棋子才能留在原地。</dd>
+          <dt>築牆</dt>
+          <dd>移動後一定要在那顆棋子所在格的四邊選一邊築牆。棋盤外緣不能築。牆對所有人都有效。</dd>
+          <dt>拆牆</dt>
+          <dd>三人與四人局，每人一局可以拆一次：拆掉擋住這次移動的一道牆並通過。</dd>
+          <dt>結束</dt>
+          <dd>每個區域都只剩一位玩家的棋子時立刻結束。兩顆棋子在同一個區域只算一次。</dd>
+        </dl>
+        <button type="button" className="primary" onClick={onClose}>
+          知道了
+        </button>
+      </div>
+    </div>
+  );
+}
