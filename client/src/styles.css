@@ -591,3 +591,10 @@ input::placeholder { color: #b8a88f; }
 .coach.ok { box-shadow: 0 0 24px rgba(214, 170, 110, 0.45); }
 .coach.bad { border-color: rgba(181, 65, 47, 0.6); }
 .swatches button { box-shadow: 0 2px 5px rgba(90, 60, 20, 0.35); }
+
+/* 主要按鈕不加陰影；玩家卡片不用左側色條，輪到的人用整圈色框表示 */
+.primary, .primary:hover:not(:disabled), .primary:active:not(:disabled) { box-shadow: none; }
+.primary:hover:not(:disabled) { filter: brightness(1.05); }
+.player { padding: 12px 14px; border-width: 2px; border-color: transparent; }
+.player::before { content: none; }
+.player.turn { border-color: var(--pc); box-shadow: 0 6px 18px rgba(110, 78, 34, 0.12); }
