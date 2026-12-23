@@ -76,7 +76,7 @@ export default function App() {
     <div className="home">
       <div className="hero">
         <div className="title">
-          <h1>牆壁圍棋<span>貳</span></h1>
+          <h1>牆壁圍棋<span>2</span></h1>
           <p>一步棋，一道牆。把對手關在外面，把地盤留給自己。</p>
         </div>
         <Board state={demo} canAct={false} className="demo" />
